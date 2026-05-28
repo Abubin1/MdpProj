@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Регистрация - ДосугМесто</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="/navbar.js" defer></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        #navbar-placeholder {
+            flex-shrink: 0;
+        }
+        
+        .content-wrapper {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .register-card {
+            max-width: 500px;
+            width: 100%;
+            margin: 0;
+        }
+        
+        .is-invalid {
+            border-color: #dc3545;
+        }
+        
+        .is-valid {
+            border-color: #198754;
+        }
+        
+        .password-strength {
+            font-size: 12px;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div id="navbar-placeholder"></div>
+    <div class="content-wrapper">
+        <div class="card register-card shadow">
+            <div class="card-body p-4">
+                <h2 class="text-center mb-4">📝 Регистрация</h2>
+                
+                <div id="message"></div>
+                
+                <form id="registerForm">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Имя *</label>
+                        <input type="text" class="form-control" id="name" required>
+                        <div class="invalid-feedback" id="nameError"></div>
+                        <small class="form-text text-muted">От 2 до 100 символов</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="phone" class="form-label">Телефон *</label>
+                        <input type="tel" class="form-control" id="phone" placeholder="+7 999 123-45-67" required>
+                        <div class="invalid-feedback" id="phoneError"></div>
+                        <small class="form-text text-muted">Форматы: +79991234567, 89991234567, 9991234567</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email *</label>
+                        <input type="email" class="form-control" id="email" placeholder="ivan@example.com" required>
+                        <div class="invalid-feedback" id="emailError"></div>
+                        <small class="form-text text-muted">Email обязателен для входа</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="birth_date" class="form-label">Дата рождения *</label>
+                        <input type="date" class="form-control" id="birth_date" required>
+                        <div class="invalid-feedback" id="birthError"></div>
+                        <small class="form-text text-muted">Ваша дата рождения</small>
+                    </div>
+                    
+                    <div class="mb-3 position-relative">
+                        <label for="city" class="form-label">Город *</label>
+                        <input type="text" class="form-control" id="city" placeholder="Начните вводить город..." required autocomplete="off">
+                        <div id="citySuggestions" class="list-group position-absolute" style="z-index: 1000; width: 100%; display: none; max-height: 200px; overflow-y: auto;"></div>
+                        <div class="invalid-feedback" id="cityError"></div>
+                    </div>
+                                    
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Пароль *</label>
+                        <input type="password" class="form-control" id="password" required>
+                        <div class="invalid-feedback" id="passwordError"></div>
+                        <div id="passwordStrength" class="password-strength"></div>
+                        <small class="form-text text-muted">Минимум 4 символа</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="password_confirm" class="form-label">Подтверждение пароля *</label>
+                        <input type="password" class="form-control" id="password_confirm" required>
+                        <div class="invalid-feedback" id="passwordConfirmError"></div>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary w-100 mb-3" id="submitBtn">Зарегистрироваться</button>
+                    <div class="text-center">
+                        <a href="/login.html">Уже есть аккаунт? Войти</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Элементы
+        const nameInput = document.getElementById('name');
+        const phoneInput = document.getElementById('phone');
+        const emailInput = document.getElementById('email');
+        const birthInput = document.getElementById('birth_date');
+        const cityInput = document.getElementById('city');
+        const passwordInput = document.getElementById('password');
+        const passwordConfirmInput = document.getElementById('password_confirm');
+        const submitBtn = document.getElementById('submitBtn');
+        const form = document.getElementById('registerForm');
+        const messageDiv = document.getElementById('message');
+        
+        // Очистка телефона от лишних символов
+        function cleanPhone(phone) {
+            return phone.replace(/[\s\-\(\)]/g, '');
+        }
+        
+        // Валидация телефона (поддерживает +7, 8, 9)
+        function validatePhone(phone) {
+            if (!phone) return false;
+            const cleaned = cleanPhone(phone);
+            const phoneRegex = /^(\+7|8|9)?\d{10}$/;
+            return phoneRegex.test(cleaned);
+        }
+        
+        // Валидация имени
+        function validateName(name) {
+            return name && name.trim().length >= 2 && name.trim().length <= 100;
+        }
+        
+        // Валидация email
+        function validateEmail(email) {
+            return email && /^[^\s@]+@([^\s@]+\.)+[^\s@]+$/.test(email);
+        }
+        
+        // Проверка возраста (18+)
+        function validateBirthDate(date) {
+            if (!date) return false;
+            const today = new Date();
+            const birth = new Date(date);
+            let age = today.getFullYear() - birth.getFullYear();
+            const monthDiff = today.getMonth() - birth.getMonth();
+            if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
+                age--;
+            }
+            return age >= 18;
+        }
+        
+        // Валидация города
+        function validateCity(city) {
+            return city && city.trim().length >= 2;
+        }
+        
+        // Валидация пароля
+        function validatePassword(password) {
+            return password && password.length >= 4;
+        }
+        
+        // Проверка совпадения паролей
+        function validatePasswordConfirm() {
+            return passwordInput.value === passwordConfirmInput.value;
+        }
+        
+        // Оценка сложности пароля
+        function checkPasswordStrength(password) {
+            if (!password) return '';
+            let strength = 0;
+            if (password.length >= 6) strength++;
+            if (password.match(/[a-z]/) && password.match(/[A-Z]/)) strength++;
+            if (password.match(/\d/)) strength++;
+            if (password.match(/[^a-zA-Z\d]/)) strength++;
+            
+            const strengthText = ['Очень слабый', 'Слабый', 'Средний', 'Хороший', 'Отличный'];
+            const strengthColor = ['#dc3545', '#fd7e14', '#ffc107', '#198754', '#0d6efd'];
+            const idx = Math.min(Math.floor(strength), 4);
+            
+            return `<span style="color: ${strengthColor[idx]}">${strengthText[idx]}</span>`;
+        }
+        
+        // Показать ошибку
+        function showError(input, message, errorId) {
+            input.classList.add('is-invalid');
+            input.classList.remove('is-valid');
+            document.getElementById(errorId).textContent = message;
+        }
+        
+        // Показать успех
+        function showValid(input, errorId) {
+            input.classList.add('is-valid');
+            input.classList.remove('is-invalid');
+            const errorEl = document.getElementById(errorId);
+            if (errorEl) errorEl.textContent = '';
+        }
+        
+        // Очистить
+        function clearValidation(input, errorId) {
+            input.classList.remove('is-valid', 'is-invalid');
+            const errorEl = document.getElementById(errorId);
+            if (errorEl) errorEl.textContent = '';
+        }
+        
+        // ========== АВТОДОПОЛНЕНИЕ ДЛЯ ГОРОДА ==========
+        const suggestionsDiv = document.getElementById('citySuggestions');
+        let currentCityFocus = -1;
+        
+        async function fetchCitySuggestions(query) {
+            if (query.length < 2) {
+                suggestionsDiv.style.display = 'none';
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/cities?search=${encodeURIComponent(query)}`);
+                const cities = await response.json();
+                
+                console.log('Получены города:', cities);
+                
+                if (cities.length === 0) {
+                    suggestionsDiv.style.display = 'none';
+                    return;
+                }
+                
+                suggestionsDiv.innerHTML = cities.map(city => 
+                    `<button type="button" class="list-group-item list-group-item-action">${city}</button>`
+                ).join('');
+                suggestionsDiv.style.display = 'block';
+                
+                document.querySelectorAll('#citySuggestions .list-group-item').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        cityInput.value = btn.textContent;
+                        suggestionsDiv.style.display = 'none';
+                        checkFormValidity();
+                    });
+                });
+                
+            } catch (error) {
+                console.error('Ошибка загрузки городов:', error);
+            }
+        }
+        
+        cityInput.addEventListener('input', (e) => {
+            const query = e.target.value.trim();
+            fetchCitySuggestions(query);
+        });
+        
+        document.addEventListener('click', function(e) {
+            if (e.target !== cityInput && !suggestionsDiv.contains(e.target)) {
+                suggestionsDiv.style.display = 'none';
+            }
+        });
+        
+        cityInput.addEventListener('keydown', function(e) {
+            const items = document.querySelectorAll('#citySuggestions .list-group-item');
+            
+            if (e.key === 'ArrowDown') {
+                currentCityFocus++;
+                if (currentCityFocus >= items.length) currentCityFocus = 0;
+                updateActiveCityItem(items);
+                e.preventDefault();
+            } else if (e.key === 'ArrowUp') {
+                currentCityFocus--;
+                if (currentCityFocus < 0) currentCityFocus = items.length - 1;
+                updateActiveCityItem(items);
+                e.preventDefault();
+            } else if (e.key === 'Enter' && currentCityFocus >= 0) {
+                e.preventDefault();
+                items[currentCityFocus]?.click();
+            }
+        });
+        
+        function updateActiveCityItem(items) {
+            items.forEach((item, i) => {
+                if (i === currentCityFocus) {
+                    item.classList.add('active');
+                } else {
+                    item.classList.remove('active');
+                }
+            });
+        }
+        
+        // Проверка всех полей
+        function checkFormValidity() {
+            let isValid = true;
+            
+            // Имя
+            if (!nameInput.value) {
+                clearValidation(nameInput, 'nameError');
+                isValid = false;
+            } else if (!validateName(nameInput.value)) {
+                showError(nameInput, 'Имя должно быть от 2 до 100 символов', 'nameError');
+                isValid = false;
+            } else {
+                showValid(nameInput, 'nameError');
+            }
+            
+            // Телефон
+            if (!phoneInput.value) {
+                clearValidation(phoneInput, 'phoneError');
+                isValid = false;
+            } else if (!validatePhone(phoneInput.value)) {
+                showError(phoneInput, 'Введите номер в формате: +79991234567 или 89991234567', 'phoneError');
+                isValid = false;
+            } else {
+                showValid(phoneInput, 'phoneError');
+            }
+            
+            // Email
+            if (!emailInput.value) {
+                showError(emailInput, 'Введите email', 'emailError');
+                isValid = false;
+            } else if (!validateEmail(emailInput.value)) {
+                showError(emailInput, 'Введите корректный email', 'emailError');
+                isValid = false;
+            } else {
+                showValid(emailInput, 'emailError');
+            }
+            
+            // Дата рождения
+            if (!birthInput.value) {
+                clearValidation(birthInput, 'birthError');
+                isValid = false;
+            } else if (!validateBirthDate(birthInput.value)) {
+                showError(birthInput, 'Вам должно быть 18 лет или больше', 'birthError');
+                isValid = false;
+            } else {
+                showValid(birthInput, 'birthError');
+            }
+            
+            // Город
+            if (!cityInput.value) {
+                clearValidation(cityInput, 'cityError');
+                isValid = false;
+            } else if (!validateCity(cityInput.value)) {
+                showError(cityInput, 'Введите название города (не менее 2 символов)', 'cityError');
+                isValid = false;
+            } else {
+                showValid(cityInput, 'cityError');
+            }
+            
+            // Пароль
+            if (!passwordInput.value) {
+                clearValidation(passwordInput, 'passwordError');
+                isValid = false;
+            } else if (!validatePassword(passwordInput.value)) {
+                showError(passwordInput, 'Пароль должен быть не менее 4 символов', 'passwordError');
+                isValid = false;
+            } else {
+                showValid(passwordInput, 'passwordError');
+            }
+            
+            // Подтверждение пароля
+            if (!passwordConfirmInput.value) {
+                clearValidation(passwordConfirmInput, 'passwordConfirmError');
+                isValid = false;
+            } else if (!validatePasswordConfirm()) {
+                showError(passwordConfirmInput, 'Пароли не совпадают', 'passwordConfirmError');
+                isValid = false;
+            } else {
+                showValid(passwordConfirmInput, 'passwordConfirmError');
+            }
+            
+            submitBtn.disabled = !isValid;
+            return isValid;
+        }
+        
+        // События ввода
+        nameInput.addEventListener('input', checkFormValidity);
+        phoneInput.addEventListener('input', checkFormValidity);
+        emailInput.addEventListener('input', checkFormValidity);
+        birthInput.addEventListener('change', checkFormValidity);
+        cityInput.addEventListener('input', checkFormValidity);
+        passwordInput.addEventListener('input', () => {
+            checkFormValidity();
+            document.getElementById('passwordStrength').innerHTML = 
+                passwordInput.value ? 'Сложность пароля: ' + checkPasswordStrength(passwordInput.value) : '';
+        });
+        passwordConfirmInput.addEventListener('input', checkFormValidity);
+        
+        // Отправка формы
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            if (!checkFormValidity()) return;
+            
+            const data = {
+                name: nameInput.value.trim(),
+                phone: cleanPhone(phoneInput.value),
+                email: emailInput.value.trim(),
+                birth_date: birthInput.value,
+                city: cityInput.value.trim(),
+                password: passwordInput.value
+            };
+            
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Регистрация...';
+            messageDiv.innerHTML = '';
+            
+            try {
+                const response = await fetch('/api/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok && result.success) {
+                    messageDiv.innerHTML = '<div class="alert alert-success">✅ Регистрация успешна! Перенаправление...</div>';
+                    setTimeout(() => {
+                        window.location.href = '/';
+                    }, 1500);
+                } else {
+                    messageDiv.innerHTML = `<div class="alert alert-danger">❌ ${result.error || 'Ошибка регистрации'}</div>`;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Зарегистрироваться';
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                messageDiv.innerHTML = '<div class="alert alert-danger">❌ Ошибка соединения с сервером. Проверьте, запущен ли сервер.</div>';
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Зарегистрироваться';
+            }
+        });
+        
+        // Установка максимальной даты рождения (100 лет назад)
+        const today = new Date();
+        const minDate = new Date(today.getFullYear() - 100, today.getMonth(), today.getDate());
+        birthInput.max = today.toISOString().split('T')[0];
+        birthInput.min = minDate.toISOString().split('T')[0];
+        
+        // Первоначальная проверка
+        checkFormValidity();
+    </script>
+</body>
+</html>

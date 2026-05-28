@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мои мероприятия - ДосугМесто</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="/navbar.js" defer></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .events-container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .event-card {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            transition: transform 0.2s;
+        }
+        .event-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        .nav-tabs .nav-link {
+            color: white;
+            background: rgba(255,255,255,0.2);
+            border: none;
+            margin-right: 10px;
+        }
+        .nav-tabs .nav-link.active {
+            color: #667eea;
+            background: white;
+        }
+    </style>
+</head>
+<body>
+    <div id="navbar-placeholder"></div>
+
+    <div class="container py-4">
+        <div class="events-container">
+            <h2 class="text-white mb-4">📋 Мои мероприятия</h2>
+            
+            <ul class="nav nav-tabs mb-4" id="eventTabs">
+                <li class="nav-item">
+                    <button class="nav-link active" data-tab="organizer">👑 Я организатор</button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link" data-tab="participant">👥 Я участник</button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link" data-tab="completed">🏁 Завершённые</button>
+                </li>
+            </ul>
+
+            <div id="organizerEvents" class="tab-content"></div>
+            <div id="participantEvents" class="tab-content" style="display: none;"></div>
+            <div id="completedEvents" class="tab-content" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== ПЕРЕМЕННЫЕ ====================
+        let currentUserId = null;
+        let cachedEvents = {
+            organizer: null,
+            participant: null,
+            completed: null
+        };
+
+        // ==================== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ====================
+        
+        // Экранирует спецсимволы HTML для защиты от XSS
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>]/g, function(m) {
+                if (m === '&') return '&amp;';
+                if (m === '<') return '&lt;';
+                if (m === '>') return '&gt;';
+                return m;
+            });
+        }
+
+        // Показывает всплывающее уведомление (тост)
+        function showToast(message, type = 'danger') {
+            const oldToast = document.querySelector('.toast-container');
+            if (oldToast) oldToast.remove();
+            
+            const container = document.createElement('div');
+            container.className = 'toast-container position-fixed top-0 end-0 p-3';
+            container.style.zIndex = '1100';
+            
+            const colors = {
+                success: '#198754',
+                danger: '#dc3545',
+                warning: '#ffc107',
+                info: '#0dcaf0'
+            };
+            
+            const icon = {
+                success: '✅',
+                danger: '❌',
+                warning: '⚠️',
+                info: 'ℹ️'
+            };
+            
+            container.innerHTML = `
+                <div class="toast align-items-center text-white border-0" role="alert" style="background-color: ${colors[type]}; min-width: 300px;" data-bs-autohide="true" data-bs-delay="3000">
+                    <div class="d-flex">
+                        <div class="toast-body">
+                            ${icon[type]} ${escapeHtml(message)}
+                        </div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                    </div>
+                </div>
+            `;
+            
+            document.body.appendChild(container);
+            const toastEl = container.querySelector('.toast');
+            const toast = new bootstrap.Toast(toastEl, { delay: 3000 });
+            toast.show();
+            toastEl.addEventListener('hidden.bs.toast', () => container.remove());
+        }
+
+        // ==================== ОСНОВНЫЕ ФУНКЦИИ ====================
+
+        // Получает ID текущего пользователя с сервера
+        async function getCurrentUser() {
+            try {
+                const response = await fetch('/api/me');
+                const data = await response.json();
+                if (data.isAuthenticated && data.user) {
+                    currentUserId = data.user.id;
+                }
+            } catch (error) {
+                console.error('Ошибка получения пользователя:', error);
+                showToast('Ошибка связи с сервером', 'danger');
+            }
+        }
+
+        // Рисует карточки мероприятий в контейнере
+        function renderEvents(events, role) {
+            const containerId = `${role}Events`;
+            const container = document.getElementById(containerId);
+            
+            if (!events || events.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center text-white py-5">
+                        <p class="fs-5">😢 Нет мероприятий</p>
+                        <p class="opacity-75">Пока здесь пусто</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = '';
+            for (let i = 0; i < events.length; i++) {
+                const event = events[i];
+                
+                let statusBadge = '';
+                if (event.status_name === 'active') {
+                    statusBadge = '<span class="badge bg-success">✅ Активно</span>';
+                } else if (event.status_name === 'completed') {
+                    statusBadge = '<span class="badge bg-info">🏁 Завершено</span>';
+                } else if (event.status_name === 'cancelled') {
+                    statusBadge = '<span class="badge bg-danger">❌ Отменено</span>';
+                } else {
+                    statusBadge = '<span class="badge bg-secondary">Статус неизвестен</span>';
+                }
+                
+                html += `
+                    <div class="card event-card">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h5 class="card-title mb-0">${escapeHtml(event.title)}</h5>
+                                ${statusBadge}
+                            </div>
+                            <div class="text-muted small mb-3">
+                                <div>📅 ${new Date(event.datetime).toLocaleString()}</div>
+                                <div>📍 ${escapeHtml(event.city)}</div>
+                                <div>👥 ${event.current_participants || 0}/${event.max_people} участников</div>
+                            </div>
+                            <button class="btn btn-primary btn-sm" onclick="goToEvent(${event.id})">
+                                Подробнее →
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+            container.innerHTML = html;
+        }
+
+        // Загружает мероприятия с сервера по роли
+        async function loadEvents(role) {
+            // Если данные уже загружены — показываем из кэша
+            if (cachedEvents[role] !== null) {
+                renderEvents(cachedEvents[role], role);
+                return;
+            }
+            
+            const containerId = `${role}Events`;
+            const container = document.getElementById(containerId);
+            
+            // Показываем спиннер загрузки
+            container.innerHTML = `
+                <div class="text-center py-5">
+                    <div class="spinner-border text-white" role="status">
+                        <span class="visually-hidden">Загрузка...</span>
+                    </div>
+                </div>
+            `;
+            
+            try {
+                const url = `/api/my-events?userId=${currentUserId}&role=${role}`;
+                const response = await fetch(url);
+                
+                if (!response.ok) {
+                    let errorMessage = `Ошибка ${response.status}`;
+                    if (response.status === 401) errorMessage = 'Не авторизован';
+                    if (response.status === 404) errorMessage = 'API не найден';
+                    throw new Error(errorMessage);
+                }
+                
+                const events = await response.json();
+                cachedEvents[role] = events;
+                renderEvents(events, role);
+                
+            } catch (error) {
+                console.error(`Ошибка загрузки мероприятий (${role}):`, error);
+                container.innerHTML = `
+                    <div class="alert alert-danger text-center">
+                        ❌ Не удалось загрузить мероприятия<br>
+                        <small>${escapeHtml(error.message)}</small>
+                    </div>
+                `;
+                showToast('Ошибка загрузки данных', 'danger');
+            }
+        }
+
+        // Переключает активную вкладку
+        function switchTab(role) {
+            // Скрываем все контейнеры
+            document.getElementById('organizerEvents').style.display = 'none';
+            document.getElementById('participantEvents').style.display = 'none';
+            document.getElementById('completedEvents').style.display = 'none';
+            
+            // Показываем выбранный
+            document.getElementById(`${role}Events`).style.display = 'block';
+            
+            // Обновляем активный класс у кнопок
+            const buttons = document.querySelectorAll('#eventTabs .nav-link');
+            for (let btn of buttons) {
+                if (btn.getAttribute('data-tab') === role) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            }
+            
+            // Загружаем данные для выбранной вкладки
+            loadEvents(role);
+        }
+
+        // Переход на страницу мероприятия
+        function goToEvent(eventId) {
+            window.location.href = `/event.html?id=${eventId}`;
+        }
+
+        // Инициализация страницы
+        async function init() {
+            await getCurrentUser();
+            
+            if (!currentUserId) {
+                showToast('Нужно войти в аккаунт', 'warning');
+                setTimeout(() => {
+                    window.location.href = '/login.html';
+                }, 1500);
+                return;
+            }
+            
+            loadEvents('organizer');
+        }
+
+        // ==================== ЗАПУСК ====================
+        
+        // Подключаем Bootstrap JS
+        const bootstrapScript = document.createElement('script');
+        bootstrapScript.src = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js';
+        document.body.appendChild(bootstrapScript);
+        
+        // Когда Bootstrap загрузился и DOM готов — запускаем страницу
+        bootstrapScript.onload = () => {
+            document.addEventListener('DOMContentLoaded', () => {
+                const organizerBtn = document.querySelector('[data-tab="organizer"]');
+                const participantBtn = document.querySelector('[data-tab="participant"]');
+                const completedBtn = document.querySelector('[data-tab="completed"]');
+                
+                if (organizerBtn) organizerBtn.addEventListener('click', () => switchTab('organizer'));
+                if (participantBtn) participantBtn.addEventListener('click', () => switchTab('participant'));
+                if (completedBtn) completedBtn.addEventListener('click', () => switchTab('completed'));
+                
+                init();
+            });
+        };
+    </script>
+</body>
+</html>

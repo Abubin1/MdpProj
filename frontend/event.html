@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мероприятие - ДосугМесто</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="/navbar.js" defer></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .event-card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin: 30px auto;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+        .participant-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .participant-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        .chat-container {
+            background: white;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            overflow: hidden;
+        }
+        .chat-messages {
+            height: 400px;
+            overflow-y: auto;
+            padding: 20px;
+            background: #f8f9fa;
+        }
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+        }
+        .message.current-user {
+            align-items: flex-end;
+        }
+        .message-bubble {
+            max-width: 70%;
+            padding: 10px 15px;
+            border-radius: 18px;
+            background: #e9ecef;
+        }
+        .message.current-user .message-bubble {
+            background: #667eea;
+            color: white;
+        }
+        .message-time {
+            font-size: 11px;
+            color: #6c757d;
+            margin-top: 5px;
+        }
+        .status-badge {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+        }
+        .tag {
+            display: inline-block;
+            background: #e9ecef;
+            padding: 5px 12px;
+            margin: 5px;
+            border-radius: 20px;
+            font-size: 14px;
+        }
+        .organizer-actions {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #e9ecef;
+        }
+        .edit-form {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="navbar-placeholder"></div>
+
+    <div class="container">
+        <div id="eventContent">
+            <div class="text-center text-white py-5">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Загрузка...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let eventData = null;
+        let currentUserId = null;
+        let messagePolling = null;
+        let categories = [];
+        
+        const urlParams = new URLSearchParams(window.location.search);
+        const eventId = urlParams.get('id');
+        
+        console.log('ID мероприятия из URL:', eventId);
+        
+        if (!eventId) {
+            console.error('Нет ID мероприятия');
+            window.location.href = '/';
+        }
+        
+        function showToast(message, type = 'danger') {
+            const oldToast = document.querySelector('.toast-container');
+            if (oldToast) oldToast.remove();
+            
+            const container = document.createElement('div');
+            container.className = 'toast-container position-fixed top-0 end-0 p-3';
+            container.style.zIndex = '1100';
+            
+            const colors = {
+                success: '#198754',
+                danger: '#dc3545',
+                warning: '#ffc107',
+                info: '#0dcaf0'
+            };
+            
+            const icon = {
+                success: '✅',
+                danger: '❌',
+                warning: '⚠️',
+                info: 'ℹ️'
+            };
+            
+            container.innerHTML = `
+                <div class="toast align-items-center text-white border-0" role="alert" style="background-color: ${colors[type]}; min-width: 300px;" data-bs-autohide="true" data-bs-delay="3000">
+                    <div class="d-flex">
+                        <div class="toast-body">
+                            ${icon[type]} ${escapeHtml(message)}
+                        </div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                    </div>
+                </div>
+            `;
+            
+            document.body.appendChild(container);
+            const toastEl = container.querySelector('.toast');
+            const toast = new bootstrap.Toast(toastEl, { delay: 3000 });
+            toast.show();
+            toastEl.addEventListener('hidden.bs.toast', () => container.remove());
+        }
+        
+        // Функция для модального подтверждения
+        function showConfirm(message, onConfirm, isDanger = false) {
+            const oldModal = document.getElementById('confirmModal');
+            if (oldModal) oldModal.remove();
+            
+            const modalHtml = `
+                <div class="modal fade" id="confirmModal" tabindex="-1" data-bs-backdrop="static">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">
+                                    ${message.includes('Завершить') ? '🏁 Завершение мероприятия' : '⚠️ Отмена мероприятия'}
+                                </h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <p>${escapeHtml(message)}</p>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                                <button type="button" class="btn ${isDanger ? 'btn-danger' : 'btn-success'}" id="confirmOkBtn">
+                                    ${message.includes('Отменить') ? 'Да, отменить' : 'Да, завершить'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', modalHtml);
+            const modal = new bootstrap.Modal(document.getElementById('confirmModal'));
+            
+            document.getElementById('confirmOkBtn').addEventListener('click', () => {
+                modal.hide();
+                onConfirm();
+            });
+            
+            document.getElementById('confirmModal').addEventListener('hidden.bs.modal', function() {
+                this.remove();
+            });
+            
+            modal.show();
+        }
+        
+        async function getCurrentUser() {
+            try {
+                const response = await fetch('/api/me');
+                const data = await response.json();
+                if (data.isAuthenticated && data.user) {
+                    currentUserId = data.user.id;
+                    console.log('Пользователь авторизован:', currentUserId);
+                } else {
+                    console.log('Пользователь не авторизован');
+                }
+            } catch (error) {
+                console.error('Ошибка получения пользователя:', error);
+            }
+        }
+        
+        async function loadCategories() {
+            try {
+                const response = await fetch('/api/categories');
+                categories = await response.json();
+                console.log('Категории загружены:', categories.length);
+            } catch (error) {
+                console.error('Ошибка загрузки категорий:', error);
+            }
+        }
+        
+        async function loadEvent() {
+            try {
+                console.log('Загрузка мероприятия ID:', eventId);
+                const response = await fetch(`/api/events/${eventId}`);
+                console.log('Ответ сервера:', response.status);
+                
+                if (!response.ok) {
+                    if (response.status === 404) {
+                        console.error('Мероприятие не найдено');
+                        showToast('Мероприятие не найдено', 'danger');
+                        setTimeout(() => { window.location.href = '/'; }, 1500);
+                    }
+                    throw new Error('Мероприятие не найдено');
+                }
+                eventData = await response.json();
+                console.log('Данные мероприятия:', eventData);
+                renderEvent();
+            } catch (error) {
+                console.error('Ошибка загрузки мероприятия:', error);
+                document.getElementById('eventContent').innerHTML = `
+                    <div class="alert alert-danger mt-5 text-center">
+                        <h4>❌ Ошибка загрузки мероприятия</h4>
+                        <p>${error.message}</p>
+                        <button class="btn btn-primary mt-3" onclick="location.href='/'">На главную</button>
+                    </div>
+                `;
+            }
+        }
+        
+        function renderEvent() {
+            const isOrganizer = currentUserId === eventData.organizer_id;
+            const isParticipant = eventData.participants?.some(p => p.id === currentUserId && p.status === 'approved');
+            const hasPendingRequest = eventData.user_request_status === 1;
+            const isRejected = eventData.user_request_status === 3;
+            const isCompleted = eventData.status_name === 'completed';
+            const isCancelled = eventData.status_name === 'cancelled';
+            const isActive = eventData.status_name === 'active';
+            
+            let actionButton = '';
+            if (!isOrganizer && !isParticipant && !hasPendingRequest && !isRejected && isActive) {
+                actionButton = `
+                    <button class="btn btn-success btn-lg w-100 mb-3" onclick="joinEvent()">
+                        📝 Подать заявку на участие
+                    </button>
+                `;
+            } else if (hasPendingRequest && isActive) {
+                actionButton = `
+                    <div class="alert alert-warning text-center">
+                        ⏳ Ваша заявка рассматривается организатором
+                    </div>
+                `;
+            } else if (isRejected) {
+                actionButton = `
+                    <div class="alert alert-danger text-center">
+                        ❌ Ваша заявка отклонена организатором
+                    </div>
+                `;
+            }
+            
+            let organizerButtons = '';
+            if (isOrganizer && isActive) {
+                organizerButtons = `
+                    <div class="organizer-actions">
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-warning" onclick="showEditForm()">
+                                ✏️ Редактировать
+                            </button>
+                            <button class="btn btn-success" onclick="completeEvent()">
+                                ✅ Завершить досрочно
+                            </button>
+                            <button class="btn btn-danger" onclick="cancelEvent()">
+                                ❌ Отменить мероприятие
+                            </button>
+                        </div>
+                    </div>
+                `;
+            } else if (isOrganizer && isCompleted) {
+                organizerButtons = `
+                    <div class="organizer-actions">
+                        <div class="alert alert-success text-center">
+                            🎉 Мероприятие завершено
+                        </div>
+                    </div>
+                `;
+            } else if (isOrganizer && isCancelled) {
+                organizerButtons = `
+                    <div class="organizer-actions">
+                        <div class="alert alert-danger text-center">
+                            ⚠️ Мероприятие отменено
+                        </div>
+                    </div>
+                `;
+            }
+            
+const editFormHtml = `
+    <div id="editForm" style="display: none;" class="edit-form">
+        <h4 class="mb-3">✏️ Редактирование мероприятия</h4>
+        
+        <div class="mb-3">
+            <label class="form-label">Название</label>
+            <input type="text" class="form-control" id="editTitle" value="${escapeHtml(eventData.title)}">
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">Категория</label>
+            <select class="form-select" id="editCategory">
+                ${categories.map(cat => `
+                    <option value="${cat.id}" ${cat.id === eventData.category_id ? 'selected' : ''}>${escapeHtml(cat.name)}</option>
+                `).join('')}
+            </select>
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Город</label>
+                <input type="text" class="form-control" id="editCity" value="${escapeHtml(eventData.city)}">
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Место</label>
+                <input type="text" class="form-control" id="editLocation" value="${escapeHtml(eventData.location)}">
+            </div>
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">Дата и время</label>
+            <input type="datetime-local" class="form-control" id="editDatetime" value="${eventData.datetime.slice(0, 16)}">
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Макс. участников</label>
+                <input type="number" class="form-control" id="editMaxPeople" value="${eventData.max_people}">
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Цена (₽)</label>
+                <input type="number" class="form-control" id="editPriceRange" min="0" step="1" value="${escapeHtml(eventData.price_range || '0')}">
+                <small class="form-text text-muted">Введите сумму в рублях. 0 — бесплатно</small>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Возрастное ограничение</label>
+                <select class="form-select" id="editAgeRestriction">
+                    <option value="">Без ограничений</option>
+                    <option value="12" ${eventData.age_restriction === 12 ? 'selected' : ''}>12+</option>
+                    <option value="14" ${eventData.age_restriction === 14 ? 'selected' : ''}>14+</option>
+                    <option value="16" ${eventData.age_restriction === 16 ? 'selected' : ''}>16+</option>
+                    <option value="18" ${eventData.age_restriction === 18 ? 'selected' : ''}>18+</option>
+                    <option value="21" ${eventData.age_restriction === 21 ? 'selected' : ''}>21+</option>
+                    <option value="25" ${eventData.age_restriction === 25 ? 'selected' : ''}>25+</option>
+                    <option value="30" ${eventData.age_restriction === 30 ? 'selected' : ''}>30+</option>
+                    <option value="40" ${eventData.age_restriction === 40 ? 'selected' : ''}>40+</option>
+                    <option value="50" ${eventData.age_restriction === 50 ? 'selected' : ''}>50+</option>
+                    <option value="80" ${eventData.age_restriction === 80 ? 'selected' : ''}>80+</option>
+                </select>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Описание</label>
+                <textarea class="form-control" id="editDescription" rows="3">${escapeHtml(eventData.description || '')}</textarea>
+            </div>
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">Теги (через запятую)</label>
+            <input type="text" class="form-control" id="editTags" value="${eventData.tags?.join(', ') || ''}">
+        </div>
+        
+        <button class="btn btn-success" onclick="updateEvent()">Сохранить</button>
+        <button class="btn btn-secondary" onclick="hideEditForm()">Отмена</button>
+    </div>
+`;
+            
+            const chatHtml = ((isParticipant || isOrganizer) && !isCancelled) ? `
+                <div class="chat-container">
+                    <div class="bg-white p-3 border-bottom">
+                        <h5 class="mb-0">💬 Чат мероприятия</h5>
+                    </div>
+                    <div class="chat-messages" id="chatMessages">
+                        <div class="text-center text-muted">Загрузка сообщений...</div>
+                    </div>
+                    <div class="p-3 border-top bg-white">
+                        <div class="input-group">
+                            <input type="text" class="form-control" id="messageInput" placeholder="Введите сообщение...">
+                            <button class="btn btn-primary" onclick="sendMessage()">Отправить</button>
+                        </div>
+                    </div>
+                </div>
+            ` : (currentUserId && !isParticipant && !isOrganizer && !hasPendingRequest && isActive) ? `
+                <div class="alert alert-info text-center">
+                    💬 Чат станет доступен после подтверждения вашей заявки организатором
+                </div>
+            ` : '';
+            
+            const content = `
+                <div class="event-card position-relative">
+                    <div class="status-badge">
+                        <span class="badge bg-${isActive ? 'success' : (isCompleted ? 'info' : 'danger')} fs-6">
+                            ${isActive ? '✅ Активно' : (isCompleted ? '🏁 Завершено' : '❌ Отменено')}
+                        </span>
+                    </div>
+                    
+                    <h1>${escapeHtml(eventData.title)}</h1>
+                    <p class="text-muted">Организатор: <a href="/profile.html?id=${eventData.organizer_id}">${escapeHtml(eventData.organizer_name)}</a> ⭐ ${eventData.organizer_rating}</p>
+                    
+                    <div class="row mt-4">
+                        <div class="col-md-6">
+                            <p><strong>📂 Категория:</strong> ${escapeHtml(eventData.category_name)}</p>
+                            <p><strong>📍 Город:</strong> ${escapeHtml(eventData.city)}</p>
+                            <p><strong>🏢 Место:</strong> ${escapeHtml(eventData.location)}</p>
+                            <p><strong>⏰ Дата и время:</strong> ${new Date(eventData.datetime).toLocaleString()}</p>
+                            <p><strong>👥 Участники:</strong> ${eventData.current_participants || 0}/${eventData.max_people}</p>
+                            ${eventData.price_range ? `<p><strong>💰 Цена:</strong> ${escapeHtml(eventData.price_range)}</p>` : ''}
+                            ${eventData.age_restriction ? `<p><strong>🔞 Возраст:</strong> ${eventData.age_restriction}+</p>` : ''}
+                        </div>
+                        <div class="col-md-6">
+                            <div class="tags-container">
+                                <strong>🏷️ Теги:</strong>
+                                ${eventData.tags?.map(tag => `<span class="tag">#${escapeHtml(tag)}</span>`).join('') || 'нет'}
+                            </div>
+                            <div class="mt-3">
+                                <strong>📝 Описание:</strong>
+                                <p class="mt-2">${escapeHtml(eventData.description || 'Нет описания')}</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    ${actionButton}
+                    ${organizerButtons}
+                </div>
+                
+                ${editFormHtml}
+                
+                <div class="event-card">
+                    <h4>👥 Участники (${eventData.participants?.filter(p => p.status === 'approved').length || 0})</h4>
+                    <div class="participant-list">
+                        ${eventData.participants?.filter(p => p.status === 'approved').map(p => `
+                            <div class="participant-item">
+                                <a href="/profile.html?id=${p.id}">${escapeHtml(p.name)}</a> ⭐ ${p.rating}
+                                ${p.is_organizer ? '<span class="badge bg-primary ms-2">Организатор</span>' : ''}
+                            </div>
+                        `).join('') || '<p>Пока нет участников</p>'}
+                    </div>
+                    
+                    ${isOrganizer && isActive ? `
+                        <h4 class="mt-4">⏳ Заявки на участие (${eventData.participants?.filter(p => p.status === 'pending').length || 0})</h4>
+                        <div class="participant-list">
+                            ${eventData.participants?.filter(p => p.status === 'pending').map(p => `
+                                <div class="participant-item d-flex justify-content-between align-items-center">
+                                    <div><a href="/profile.html?id=${p.id}">${escapeHtml(p.name)}</a> ⭐ ${p.rating}</div>
+                                    <div>
+                                        <button class="btn btn-sm btn-success me-2" onclick="manageParticipant(${p.id}, 'approved')">✅ Принять</button>
+                                        <button class="btn btn-sm btn-danger" onclick="manageParticipant(${p.id}, 'rejected')">❌ Отклонить</button>
+                                    </div>
+                                </div>
+                            `).join('') || '<p>Нет новых заявок</p>'}
+                        </div>
+                    ` : ''}
+                </div>
+                
+                ${chatHtml}
+            `;
+            
+            document.getElementById('eventContent').innerHTML = content;
+            
+            if ((isParticipant || isOrganizer) && !isCancelled) {
+                loadMessages();
+                startMessagePolling();
+            }
+        }
+        
+        // ========== ФУНКЦИИ УПРАВЛЕНИЯ МЕРОПРИЯТИЕМ ==========
+        
+        function showEditForm() {
+            document.getElementById('editForm').style.display = 'block';
+            window.scrollTo({ top: document.getElementById('editForm').offsetTop - 100, behavior: 'smooth' });
+        }
+        
+        function hideEditForm() {
+            document.getElementById('editForm').style.display = 'none';
+        }
+        
+        async function updateEvent() {
+            const tags = document.getElementById('editTags').value.split(',').map(t => t.trim()).filter(t => t);
+            
+            const data = {
+                title: document.getElementById('editTitle').value,
+                category_id: parseInt(document.getElementById('editCategory').value),
+                city: document.getElementById('editCity').value,
+                location: document.getElementById('editLocation').value,
+                datetime: document.getElementById('editDatetime').value,
+                max_people: parseInt(document.getElementById('editMaxPeople').value),
+                price_range: document.getElementById('editPriceRange').value,
+                age_restriction: document.getElementById('editAgeRestriction').value || null,
+                description: document.getElementById('editDescription').value,
+                tags: tags
+            };
+            
+            try {
+                const response = await fetch(`/api/events/${eventId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showToast('✅ Мероприятие обновлено', 'success');
+                    hideEditForm();
+                    loadEvent();
+                } else {
+                    showToast(result.error, 'danger');
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                showToast('Ошибка при обновлении', 'danger');
+            }
+        }
+        
+        async function joinEvent() {
+            if (!currentUserId) {
+                showToast('Для подачи заявки нужно войти', 'warning');
+                setTimeout(() => { window.location.href = '/login.html'; }, 1500);
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/events/${eventId}/join`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showToast('✅ Заявка отправлена! Ждите подтверждения организатора', 'success');
+                    loadEvent();
+                } else {
+                    showToast(result.error, 'danger');
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                showToast('Ошибка при отправке заявки', 'danger');
+            }
+        }
+        
+        async function manageParticipant(userId, status) {
+            try {
+                const response = await fetch(`/api/events/${eventId}/participants/${userId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status })
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showToast(result.message, 'success');
+                    loadEvent();
+                } else {
+                    showToast(result.error, 'danger');
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                showToast('Ошибка при обработке заявки', 'danger');
+            }
+        }
+        
+        async function completeEvent() {
+            showConfirm('Завершить мероприятие? После этого нельзя будет подать заявки, но чат останется доступен.', async () => {
+                try {
+                    const response = await fetch(`/api/events/${eventId}/complete`, {
+                        method: 'PUT'
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (response.ok) {
+                        showToast('✅ Мероприятие завершено', 'success');
+                        loadEvent();
+                    } else {
+                        showToast(result.error, 'danger');
+                    }
+                } catch (error) {
+                    console.error('Ошибка:', error);
+                    showToast('Ошибка при завершении мероприятия', 'danger');
+                }
+            }, false);
+        }
+        
+        async function cancelEvent() {
+            showConfirm('Отменить мероприятие? Все участники получат уведомление, чат будет закрыт.', async () => {
+                try {
+                    const response = await fetch(`/api/events/${eventId}/cancel`, {
+                        method: 'PUT'
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (response.ok) {
+                        showToast('✅ Мероприятие отменено', 'success');
+                        loadEvent();
+                    } else {
+                        showToast(result.error, 'danger');
+                    }
+                } catch (error) {
+                    console.error('Ошибка:', error);
+                    showToast('Ошибка при отмене мероприятия', 'danger');
+                }
+            }, true);
+        }
+        
+        // ========== ФУНКЦИИ ЧАТА ==========
+        
+        async function loadMessages() {
+            try {
+                const response = await fetch(`/api/events/${eventId}/messages`);
+                if (!response.ok) throw new Error();
+                
+                const messages = await response.json();
+                const container = document.getElementById('chatMessages');
+                
+                if (!container) return;
+                
+                if (messages.length === 0) {
+                    container.innerHTML = '<div class="text-center text-muted">Пока нет сообщений. Будьте первым! 💬</div>';
+                    return;
+                }
+                
+                container.innerHTML = messages.map(msg => `
+                    <div class="message ${msg.user_id === currentUserId ? 'current-user' : ''}">
+                        <div class="message-bubble">
+                            <strong>${escapeHtml(msg.user_name)}</strong><br>
+                            ${escapeHtml(msg.message)}
+                        </div>
+                        <div class="message-time">${new Date(msg.created_at).toLocaleString()}</div>
+                    </div>
+                `).join('');
+                
+                container.scrollTop = container.scrollHeight;
+            } catch (error) {
+                console.error('Ошибка загрузки сообщений:', error);
+            }
+        }
+        
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            try {
+                const response = await fetch(`/api/events/${eventId}/messages`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message })
+                });
+                
+                if (response.ok) {
+                    input.value = '';
+                    loadMessages();
+                } else {
+                    const result = await response.json();
+                    showToast(result.error, 'danger');
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                showToast('Ошибка отправки сообщения', 'danger');
+            }
+        }
+        
+        function startMessagePolling() {
+            if (messagePolling) clearInterval(messagePolling);
+            messagePolling = setInterval(() => {
+                const chatContainer = document.getElementById('chatMessages');
+                if (chatContainer) {
+                    loadMessages();
+                }
+            }, 3000);
+        }
+        
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>]/g, function(m) {
+                if (m === '&') return '&amp;';
+                if (m === '<') return '&lt;';
+                if (m === '>') return '&gt;';
+                return m;
+            });
+        }
+        
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js';
+        document.body.appendChild(script);
+        
+        document.addEventListener('DOMContentLoaded', async () => {
+            console.log('DOM загружен');
+            await getCurrentUser();
+            await loadCategories();
+            await loadEvent();
+        });
+    </script>
+</body>
+</html>

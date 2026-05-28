@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ДосугМесто - Найди компанию</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="/navbar.js" defer></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .main-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+        
+        .row {
+            margin-left: 0;
+            margin-right: 0;
+        }
+        
+        .col-lg-3 {
+            padding-left: 0;
+        }
+        
+        .col-lg-9 {
+            padding-right: 0;
+        }
+        
+        .event-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+        }
+        .event-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2) !important;
+        }
+        
+        .create-event-fixed {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            z-index: 1000;
+        }
+        .random-event-fixed {
+            position: fixed;
+            bottom: 30px;
+            left: 30px;
+            z-index: 1000;
+        }
+        
+        .btn-circle {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            transition: transform 0.2s;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .btn-circle:hover {
+            transform: scale(1.1);
+        }
+        
+        .tooltip-text {
+            position: absolute;
+            bottom: 70px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            white-space: nowrap;
+            display: none;
+        }
+        .btn-circle:hover .tooltip-text {
+            display: block;
+        }
+        
+        .category-badge {
+            background: rgba(102, 126, 234, 0.2);
+            color: #667eea;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .participants-count {
+            background: #f8f9fa;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 14px;
+        }
+        
+        .filters-sidebar {
+            position: sticky;
+            top: 20px;
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            margin-right: 15px;
+        }
+        
+        .filter-section {
+            margin-bottom: 20px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 15px;
+        }
+        .filter-section:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+        .filter-title {
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: #333;
+            font-size: 16px;
+        }
+        
+        .price-option {
+            display: inline-block;
+            margin-right: 8px;
+            margin-bottom: 8px;
+        }
+        .price-option .btn {
+            padding: 4px 12px;
+            font-size: 13px;
+        }
+        
+        .tag-input {
+            display: inline-block;
+            background: #e9ecef;
+            padding: 5px 10px;
+            margin: 5px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .tag-input:hover {
+            background: #dee2e6;
+        }
+        .tag-input.active {
+            background: #667eea;
+            color: white;
+        }
+        
+        .filter-tags-container {
+            max-height: 150px;
+            overflow-y: auto;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 5px;
+            margin-top: 10px;
+        }
+        
+        /* Адаптив для мобильных */
+        @media (max-width: 992px) {
+            .create-event-fixed {
+                left: auto;
+                right: 20px;
+                bottom: 20px;
+            }
+            .random-event-fixed {
+                left: 20px;
+                bottom: 20px;
+            }
+            .btn-circle {
+                width: 50px;
+                height: 50px;
+            }
+            .filters-sidebar {
+                position: static;
+                margin-bottom: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="navbar-placeholder"></div>
+
+    <div class="hero text-center text-white py-4">
+        <div class="container">
+            <h1 class="display-4 fw-bold mb-3">Найди компанию для отдыха</h1>
+            <p class="lead opacity-90">Создавайте мероприятия или присоединяйтесь к существующим</p>
+        </div>
+    </div>
+
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Боковая панель фильтров (левая колонка — уже прижата к левому краю) -->
+            <div class="col-lg-3 col-md-12 mb-4">
+                <div class="filters-sidebar">
+                    <h5 class="mb-3">🔍 Фильтры</h5>
+                    
+                    <!-- Поиск по названию и организатору -->
+                    <div class="filter-section">
+                        <div class="filter-title">🔎 Поиск</div>
+                        <input type="text" class="form-control form-control-sm mb-2" id="searchTitle" placeholder="Название мероприятия">
+                        <input type="text" class="form-control form-control-sm" id="searchOrganizer" placeholder="Имя организатора">
+                    </div>
+                    
+                    <!-- Фильтр по городу -->
+                    <div class="filter-section">
+                        <div class="filter-title">📍 Город</div>
+                        <input type="text" class="form-control form-control-sm" id="filterCity" placeholder="Город" autocomplete="off">
+                        <div id="filterCitySuggestions" class="list-group position-absolute" style="z-index: 1000; width: 90%; display: none; max-height: 200px; overflow-y: auto;"></div>
+                    </div>
+                    
+                    <!-- Фильтр по категории -->
+                    <div class="filter-section">
+                        <div class="filter-title">📂 Категория</div>
+                        <select class="form-select form-select-sm" id="filterCategory">
+                            <option value="">Все категории</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Фильтр по дате -->
+                    <div class="filter-section">
+                        <div class="filter-title">📅 Дата мероприятия</div>
+                        <select class="form-select form-select-sm" id="filterDate">
+                            <option value="">Любая</option>
+                            <option value="today">Сегодня</option>
+                            <option value="tomorrow">Завтра</option>
+                            <option value="week">На этой неделе</option>
+                            <option value="weekend">На выходные</option>
+                            <option value="month">В этом месяце</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Фильтр по ценовому диапазону -->
+                    <div class="filter-section">
+                        <div class="filter-title">💰 Цена</div>
+                        <div class="d-flex flex-wrap" id="priceFilterContainer">
+                            <div class="price-option">
+                                <button class="btn btn-outline-secondary btn-sm" data-price="free">Бесплатно</button>
+                            </div>
+                            <div class="price-option">
+                                <button class="btn btn-outline-secondary btn-sm" data-price="cheap">До 500₽</button>
+                            </div>
+                            <div class="price-option">
+                                <button class="btn btn-outline-secondary btn-sm" data-price="medium">500-1500₽</button>
+                            </div>
+                            <div class="price-option">
+                                <button class="btn btn-outline-secondary btn-sm" data-price="expensive">> 1500₽</button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Фильтр по тегам -->
+                    <div class="filter-section">
+                        <div class="filter-title">🏷️ Теги</div>
+                        <input type="text" class="form-control form-control-sm" id="tagsInput" placeholder="Введите тег и нажмите Enter">
+                        <div id="selectedTagsContainer" class="mt-2"></div>
+                        <div id="availableTagsContainer" class="filter-tags-container">
+                            <div class="small text-muted mb-1">Популярные теги:</div>
+                            <div id="popularTagsList"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- Фильтр по возрасту -->
+                    <div class="filter-section">
+                        <div class="filter-title">🔞 Возраст</div>
+                        <select class="form-select form-select-sm" id="filterAge">
+                            <option value="">Без ограничений</option>
+                            <option value="12">12+</option>
+                            <option value="14">14+</option>
+                            <option value="16">16+</option>
+                            <option value="18">18+</option>
+                            <option value="21">21+</option>
+                            <option value="25">25+</option>
+                            <option value="30">30+</option>
+                            <option value="40">40+</option>
+                            <option value="50">50+</option>
+                            <option value="80">80+</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Кнопки управления -->
+                    <div class="d-grid gap-2 mt-3">
+                        <button class="btn btn-primary btn-sm" id="applyFiltersBtn">Применить фильтры</button>
+                        <button class="btn btn-outline-secondary btn-sm" id="clearFiltersBtn">Сбросить все</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Список мероприятий  -->
+            <div class="col-lg-9 col-md-12">
+                <div id="eventsList">
+                    <div class="text-center text-white py-5">
+                        <div class="spinner-border" role="status">
+                            <span class="visually-hidden">Загрузка...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="random-event-fixed">
+        <button class="btn btn-danger btn-circle shadow-lg position-relative" id="randomEventBtn">
+            🎲
+            <span class="tooltip-text">Мне повезёт!</span>
+        </button>
+    </div>
+
+    <div class="create-event-fixed">
+        <button class="btn btn-primary btn-circle shadow-lg position-relative" id="createEventBtn">
+            ➕
+            <span class="tooltip-text">Создать мероприятие</span>
+        </button>
+    </div>
+
+    <script>
+        let currentUser = null;
+        let currentUserCity = '';
+        let allEvents = [];
+        let categories = [];
+        
+        // Хранилище выбранных тегов
+        let selectedTags = [];
+        
+        // Сохранённые значения фильтров 
+        let pendingFilters = {
+            searchTitle: '',
+            searchOrganizer: '',
+            city: '',
+            category: '',
+            date: '',
+            price: '',
+            tags: [],
+            age: ''
+        };
+        
+        // Активные фильтры 
+        let activeFilters = {
+            searchTitle: '',
+            searchOrganizer: '',
+            city: '',
+            category: '',
+            date: '',
+            price: '',
+            tags: [],
+            age: ''
+        };
+        
+        function showToast(message, type = 'danger') {
+            const oldToast = document.querySelector('.toast-container');
+            if (oldToast) oldToast.remove();
+            
+            const container = document.createElement('div');
+            container.className = 'toast-container position-fixed top-0 end-0 p-3';
+            container.style.zIndex = '1100';
+            
+            const colors = {
+                success: '#198754',
+                danger: '#dc3545',
+                warning: '#ffc107',
+                info: '#0dcaf0'
+            };
+            
+            const icon = {
+                success: '✅',
+                danger: '❌',
+                warning: '⚠️',
+                info: 'ℹ️'
+            };
+            
+            container.innerHTML = `
+                <div class="toast align-items-center text-white border-0" role="alert" style="background-color: ${colors[type]}; min-width: 300px;" data-bs-autohide="true" data-bs-delay="3000">
+                    <div class="d-flex">
+                        <div class="toast-body">
+                            ${icon[type]} ${escapeHtml(message)}
+                        </div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                    </div>
+                </div>
+            `;
+            
+            document.body.appendChild(container);
+            const toastEl = container.querySelector('.toast');
+            const toast = new bootstrap.Toast(toastEl, { delay: 3000 });
+            toast.show();
+            toastEl.addEventListener('hidden.bs.toast', () => container.remove());
+        }
+        
+        async function getCurrentUser() {
+            try {
+                const response = await fetch('/api/me');
+                const data = await response.json();
+                if (data.isAuthenticated && data.user) {
+                    currentUser = data.user;
+                    currentUserCity = data.user.city || '';
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+            }
+        }
+        
+        async function loadCategories() {
+            try {
+                const response = await fetch('/api/categories');
+                categories = await response.json();
+                const select = document.getElementById('filterCategory');
+                categories.forEach(cat => {
+                    const option = document.createElement('option');
+                    option.value = cat.id;
+                    option.textContent = cat.name;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Ошибка загрузки категорий:', error);
+            }
+        }
+        
+        async function loadEvents() {
+            try {
+                const response = await fetch('/api/events');
+                allEvents = await response.json();
+                loadPopularTags();
+                // Город по умолчанию - тот который указал пользователь при регистр.
+                if (currentUserCity) {
+                    document.getElementById('filterCity').value = currentUserCity;
+                    pendingFilters.city = currentUserCity;
+                }
+                applyFilters();
+            } catch (error) {
+                console.error('Ошибка:', error);
+                document.getElementById('eventsList').innerHTML = `
+                    <div class="alert alert-danger">Ошибка загрузки мероприятий</div>
+                `;
+            }
+        }
+        
+        // Популярные теги
+        function loadPopularTags() {
+            const tagCount = {};
+            allEvents.forEach(event => {
+                if (event.tags && event.tags.length) {
+                    event.tags.forEach(tag => {
+                        const tagLower = tag.toLowerCase();
+                        tagCount[tagLower] = (tagCount[tagLower] || 0) + 1;
+                    });
+                }
+            });
+            
+            const sortedTags = Object.entries(tagCount)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 10)
+                .map(([tag]) => tag);
+            
+            const popularTagsHtml = sortedTags.map(tag => `
+                <span class="tag-input" data-tag="${escapeHtml(tag)}">#${escapeHtml(tag)}</span>
+            `).join('');
+            
+            document.getElementById('popularTagsList').innerHTML = popularTagsHtml || '<span class="text-muted small">Нет популярных тегов</span>';
+            
+            // обработчик для популярных тегов
+            document.querySelectorAll('#popularTagsList .tag-input').forEach(tag => {
+                tag.addEventListener('click', () => {
+                    const tagName = tag.dataset.tag;
+                    if (!selectedTags.includes(tagName)) {
+                        selectedTags.push(tagName);
+                        renderSelectedTags();
+                    }
+                });
+            });
+        }
+        
+        // Отображение выбранных тегов
+        function renderSelectedTags() {
+            const container = document.getElementById('selectedTagsContainer');
+            container.innerHTML = selectedTags.map((tag, index) => `
+                <span class="tag-input">
+                    #${escapeHtml(tag)}
+                    <span style="cursor:pointer; margin-left:5px;" onclick="removeSelectedTag(${index})">✖</span>
+                </span>
+            `).join('');
+            
+            if (selectedTags.length === 0) {
+                container.innerHTML = '<span class="text-muted small">Выбранные теги будут здесь</span>';
+            }
+        }
+        
+        window.removeSelectedTag = function(index) {
+            selectedTags.splice(index, 1);
+            renderSelectedTags();
+        };
+        
+        // добавление своего тега
+        const tagsInput = document.getElementById('tagsInput');
+        if (tagsInput) {
+            tagsInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && tagsInput.value.trim()) {
+                    e.preventDefault();
+                    const newTag = tagsInput.value.trim().toLowerCase();
+                    if (!selectedTags.includes(newTag)) {
+                        selectedTags.push(newTag);
+                        renderSelectedTags();
+                        tagsInput.value = '';
+                    } else {
+                        showToast('Этот тег уже добавлен', 'warning');
+                    }
+                }
+            });
+        }
+         // функция фильтрации 
+        function filterEvents() {
+            let filtered = [...allEvents];
+
+            //не показываем мероприятия которые уже прошли
+            const now = new Date();
+            filtered = filtered.filter(event => new Date(event.datetime) >= now);
+            
+            //Не показываем мероприятия, где мест уже нет
+            filtered = filtered.filter(event => (event.current_participants || 0) < event.max_people);
+            
+
+            // поиск по названию
+            if (activeFilters.searchTitle) {
+                const searchLower = activeFilters.searchTitle.toLowerCase();
+                filtered = filtered.filter(event => 
+                    event.title.toLowerCase().includes(searchLower)
+                );
+            }
+            
+            // поиск по организатору
+            if (activeFilters.searchOrganizer) {
+                const searchLower = activeFilters.searchOrganizer.toLowerCase();
+                filtered = filtered.filter(event => 
+                    event.organizer_name.toLowerCase().includes(searchLower)
+                );
+            }
+            
+            // Фильтр по городу
+            if (activeFilters.city) {
+                filtered = filtered.filter(event => 
+                    event.city.toLowerCase() === activeFilters.city.toLowerCase()
+                );
+            }
+            
+            // фильтр по категории
+            if (activeFilters.category) {
+                filtered = filtered.filter(event => 
+                    event.category_id === parseInt(activeFilters.category)
+                );
+            }
+            
+            // фильтр по дате
+            if (activeFilters.date) {
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const tomorrow = new Date(today);
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                const weekEnd = new Date(today);
+                weekEnd.setDate(weekEnd.getDate() + (6 - today.getDay()));
+                const monthEnd = new Date(today);
+                monthEnd.setMonth(monthEnd.getMonth() + 1);
+                
+                filtered = filtered.filter(event => {
+                    const eventDate = new Date(event.datetime);
+                    eventDate.setHours(0, 0, 0, 0);
+                    
+                    switch (activeFilters.date) {
+                        case 'today':
+                            return eventDate.getTime() === today.getTime();
+                        case 'tomorrow':
+                            return eventDate.getTime() === tomorrow.getTime();
+                        case 'week':
+                            return eventDate >= today && eventDate <= weekEnd;
+                        case 'weekend':
+                            const day = eventDate.getDay();
+                            return day === 6 || day === 0;
+                        case 'month':
+                            return eventDate >= today && eventDate <= monthEnd;
+                        default:
+                            return true;
+                    }
+                });
+            }
+            
+            // фильтр по ценовому диапазону
+            if (activeFilters.price) {
+                filtered = filtered.filter(event => {
+                    const price = event.price_range || '';
+                    const priceLower = price.toLowerCase();
+                    
+                    switch (activeFilters.price) {
+                        case 'free':
+                            return priceLower.includes('бесплатно') || priceLower === '0' || priceLower === '';
+                        case 'cheap':
+                            return priceLower.includes('500') || (priceLower.match(/\d+/) && parseInt(priceLower.match(/\d+/)[0]) <= 500);
+                        case 'medium':
+                            return priceLower.match(/\d+/) && parseInt(priceLower.match(/\d+/)[0]) >= 500 && parseInt(priceLower.match(/\d+/)[0]) <= 1500;
+                        case 'expensive':
+                            return priceLower.match(/\d+/) && parseInt(priceLower.match(/\d+/)[0]) > 1500;
+                        default:
+                            return true;
+                    }
+                });
+            }
+            
+            // Фильтр по тегам (есть хотя бы один из выбранных)
+            if (activeFilters.tags && activeFilters.tags.length > 0) {
+                filtered = filtered.filter(event => {
+                    if (!event.tags || event.tags.length === 0) return false;
+                    return activeFilters.tags.some(tag => 
+                        event.tags.map(t => t.toLowerCase()).includes(tag.toLowerCase())
+                    );
+                });
+            }
+            
+            // Фильтр по возрасту
+            if (activeFilters.age) {
+                filtered = filtered.filter(event => 
+                    event.age_restriction && event.age_restriction >= parseInt(activeFilters.age)
+                );
+            }
+            
+            return filtered;
+        }
+
+        function renderEvents() {
+            const container = document.getElementById('eventsList');
+            const filteredEvents = filterEvents();
+            
+            if (!filteredEvents.length) {
+                container.innerHTML = `
+                    <div class="text-center text-white py-5">
+                        <p class="fs-5 mb-3">😢 Ничего не найдено</p>
+                        <p class="opacity-75">Попробуйте изменить параметры поиска</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = filteredEvents.map(event => {
+                // Форматируем дату
+                const eventDate = new Date(event.datetime);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const tomorrow = new Date(today);
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                
+                let dateBadge = '';
+                if (eventDate.toDateString() === today.toDateString()) {
+                    dateBadge = '<span class="badge bg-danger me-2">🔥 Сегодня</span>';
+                } else if (eventDate.toDateString() === tomorrow.toDateString()) {
+                    dateBadge = '<span class="badge bg-warning text-dark me-2">⭐ Завтра</span>';
+                }
+                
+                // Определяем статус набора участников
+                let participantsStatus = '';
+                const participantsPercent = (event.current_participants || 0) / event.max_people * 100;
+                if (participantsPercent >= 90) {
+                    participantsStatus = '<span class="badge bg-danger ms-1">Осталось мало мест</span>';
+                } else if (participantsPercent >= 70) {
+                    participantsStatus = '<span class="badge bg-warning text-dark ms-1">Почти полон</span>';
+                } else if (event.current_participants > 0) {
+                    participantsStatus = '<span class="badge bg-success ms-1">Идёт набор</span>';
+                }
+                
+                // Форматируем цену
+                let priceDisplay = '💰 Бесплатно';
+                if (event.price_range && event.price_range !== 'Бесплатно') {
+                    priceDisplay = `💰 ${escapeHtml(event.price_range)}`;
+                }
+                
+                // Возрастное ограничение
+                let ageDisplay = '';
+                if (event.age_restriction) {
+                    ageDisplay = `<span class="badge bg-dark me-1">${event.age_restriction}+</span>`;
+                }
+                
+                // Форматируем время
+                const timeStr = eventDate.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+                const dateStr = eventDate.toLocaleDateString();
+                
+                // День недели
+                const weekdays = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+                const weekdayStr = weekdays[eventDate.getDay()];
+                
+                // Иконка для категории
+                const categoryIcons = {
+                    'Спорт': '⚽',
+                    'Настольные игры': '🎲',
+                    'Видеоигры': '🎮',
+                    'Культура': '🎭',
+                    'Еда и напитки': '🍕',
+                    'Активный отдых': '🏃',
+                    'Другое': '📌'
+                };
+                const categoryIcon = categoryIcons[event.category_name] || '📂';
+                
+                return `
+                    <div class="card event-card mb-4 shadow-sm" onclick="location.href='/event.html?id=${event.id}'">
+                        <div class="card-body">
+                            <!-- Заголовок -->
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h5 class="card-title mb-0">${escapeHtml(event.title)}</h5>
+                                <span class="category-badge">${categoryIcon} ${escapeHtml(event.category_name)}</span>
+                            </div>
+                            
+                            <!-- Дата и время -->
+                            <div class="mb-2">
+                                ${dateBadge}
+                                <span class="badge bg-secondary me-1">📅 ${dateStr}</span>
+                                <span class="badge bg-secondary me-1">⏰ ${timeStr}</span>
+                                <span class="badge bg-secondary">📆 ${weekdayStr}</span>
+                            </div>
+                            
+                            <!-- Место -->
+                            <div class="mb-2">
+                                <span class="badge bg-info text-dark me-1">📍 ${escapeHtml(event.city)}</span>
+                                <span class="badge bg-light text-dark">🏢 ${escapeHtml(event.location)}</span>
+                            </div>
+                            
+                            <!-- Организатор -->
+                            <div class="mb-2">
+                                <span class="badge bg-light text-dark">👤 ${escapeHtml(event.organizer_name)} ⭐ ${event.organizer_rating || '0.00'}</span>
+                            </div>
+                            
+                            <!-- Описание -->
+                            <p class="card-text text-secondary mb-2">
+                                ${escapeHtml(event.description?.substring(0, 100) || 'Нет описания')}${event.description?.length > 100 ? '...' : ''}
+                            </p>
+                            
+                            <!-- ТЕГИ (выделены отдельно) -->
+                            ${event.tags && event.tags.length ? `
+                                <div class="mb-3">
+                                    <span class="fw-bold small me-2">🏷️ Теги:</span>
+                                    ${event.tags.map(tag => `<span class="badge bg-primary bg-opacity-25 text-dark me-1">#${escapeHtml(tag)}</span>`).join('')}
+                                </div>
+                            ` : '<div class="mb-2 text-muted small">🏷️ Без тегов</div>'}
+                            
+                            <!-- Нижняя часть -->
+                            <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+                                <div>
+                                    <span class="badge bg-success me-1">${priceDisplay}</span>
+                                    ${ageDisplay}
+                                </div>
+                                <div>
+                                    <span class="participants-count">
+                                        👥 ${event.current_participants || 0}/${event.max_people} участников
+                                        ${participantsStatus}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        // Применение фильтров (
+        function applyFilters() {
+            // Собираем значения из полей
+            pendingFilters.searchTitle = document.getElementById('searchTitle').value.trim();
+            pendingFilters.searchOrganizer = document.getElementById('searchOrganizer').value.trim();
+            pendingFilters.city = document.getElementById('filterCity').value.trim();
+            pendingFilters.category = document.getElementById('filterCategory').value;
+            pendingFilters.date = document.getElementById('filterDate').value;
+            pendingFilters.age = document.getElementById('filterAge').value;
+            pendingFilters.tags = [...selectedTags];
+            
+            // Получаем выбранную цену
+            const activePriceBtn = document.querySelector('#priceFilterContainer .btn-primary');
+            pendingFilters.price = activePriceBtn ? activePriceBtn.dataset.price : '';
+            
+            // Копируем в активные фильтры
+            activeFilters.searchTitle = pendingFilters.searchTitle;
+            activeFilters.searchOrganizer = pendingFilters.searchOrganizer;
+            activeFilters.city = pendingFilters.city;
+            activeFilters.category = pendingFilters.category;
+            activeFilters.date = pendingFilters.date;
+            activeFilters.price = pendingFilters.price;
+            activeFilters.tags = [...pendingFilters.tags];
+            activeFilters.age = pendingFilters.age;
+            
+            renderEvents();
+        }
+        
+        function clearFilters() {
+            // Очищаем поля ввода
+            document.getElementById('searchTitle').value = '';
+            document.getElementById('searchOrganizer').value = '';
+            document.getElementById('filterCity').value = currentUserCity || '';
+            document.getElementById('filterCategory').value = '';
+            document.getElementById('filterDate').value = '';
+            document.getElementById('filterAge').value = '';
+            
+            // Очищаем теги
+            selectedTags = [];
+            renderSelectedTags();
+            
+            // Очищаем выбор цены
+            document.querySelectorAll('#priceFilterContainer .btn').forEach(btn => {
+                btn.classList.remove('active', 'btn-primary');
+                btn.classList.add('btn-outline-secondary');
+            });
+            
+            // Сбрасываем pending фильтры
+            pendingFilters = {
+                searchTitle: '',
+                searchOrganizer: '',
+                city: currentUserCity || '',
+                category: '',
+                date: '',
+                price: '',
+                tags: [],
+                age: ''
+            };
+            
+            // Применяем сброшенные фильтры
+            applyFilters();
+        }
+        
+        // Инициализация кнопок цены
+        function initPriceButtons() {
+            document.querySelectorAll('#priceFilterContainer .btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const priceValue = btn.dataset.price;
+                    const isActive = btn.classList.contains('btn-primary');
+                    
+                    document.querySelectorAll('#priceFilterContainer .btn').forEach(b => {
+                        b.classList.remove('active', 'btn-primary');
+                        b.classList.add('btn-outline-secondary');
+                    });
+                    
+                    if (!isActive) {
+                        btn.classList.remove('btn-outline-secondary');
+                        btn.classList.add('active', 'btn-primary');
+                        pendingFilters.price = priceValue;
+                    } else {
+                        pendingFilters.price = '';
+                    }
+                });
+            });
+        }
+        
+        // Случайное мероприятие с учётом активных фильтров
+        async function randomEvent() {
+            const filteredEvents = filterEvents();
+            
+            if (filteredEvents.length === 0) {
+                const modalHtml = `
+                    <div class="modal fade" id="noEventsModal" tabindex="-1">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+                                <div class="modal-header">
+                                    <h5 class="modal-title">🎲 Мне повезёт!</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <p>По выбранным фильтрам ничего не найдено 😢</p>
+                                    <p class="mb-0 text-muted">Попробуйте расширить параметры поиска</p>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Понятно</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                document.body.insertAdjacentHTML('beforeend', modalHtml);
+                const modal = new bootstrap.Modal(document.getElementById('noEventsModal'));
+                modal.show();
+                document.getElementById('noEventsModal')?.addEventListener('hidden.bs.modal', function() {
+                    this.remove();
+                });
+                return;
+            }
+            
+            const randomIndex = Math.floor(Math.random() * filteredEvents.length);
+            const randomEventItem = filteredEvents[randomIndex];
+            
+            const btn = document.getElementById('randomEventBtn');
+            btn.style.transform = 'scale(1.2)';
+            setTimeout(() => {
+                btn.style.transform = '';
+            }, 300);
+            
+            window.location.href = `/event.html?id=${randomEventItem.id}`;
+        }
+        
+        // справочник городов в фильтре города
+        const filterCityInput = document.getElementById('filterCity');
+        const filterSuggestionsDiv = document.getElementById('filterCitySuggestions');
+        let currentFilterFocus = -1;
+        
+        async function fetchCitySuggestions(query) {
+            if (query.length < 2) {
+                filterSuggestionsDiv.style.display = 'none';
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/cities?search=${encodeURIComponent(query)}`);
+                const cities = await response.json();
+                
+                if (cities.length === 0) {
+                    filterSuggestionsDiv.style.display = 'none';
+                    return;
+                }
+                
+                filterSuggestionsDiv.innerHTML = cities.map(city => 
+                    `<button type="button" class="list-group-item list-group-item-action">${escapeHtml(city)}</button>`
+                ).join('');
+                filterSuggestionsDiv.style.display = 'block';
+                
+                document.querySelectorAll('#filterCitySuggestions .list-group-item').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        filterCityInput.value = btn.textContent;
+                        filterSuggestionsDiv.style.display = 'none';
+                        pendingFilters.city = btn.textContent;
+                    });
+                });
+                
+            } catch (error) {
+                console.error('Ошибка загрузки городов:', error);
+            }
+        }
+        
+        filterCityInput.addEventListener('input', (e) => {
+            const query = e.target.value.trim();
+            fetchCitySuggestions(query);
+        });
+        
+        document.addEventListener('click', function(e) {
+            if (e.target !== filterCityInput && !filterSuggestionsDiv.contains(e.target)) {
+                filterSuggestionsDiv.style.display = 'none';
+            }
+        });
+        
+        filterCityInput.addEventListener('keydown', function(e) {
+            const items = document.querySelectorAll('#filterCitySuggestions .list-group-item');
+            
+            if (e.key === 'ArrowDown') {
+                currentFilterFocus++;
+                if (currentFilterFocus >= items.length) currentFilterFocus = 0;
+                updateActiveFilterItem(items);
+                e.preventDefault();
+            } else if (e.key === 'ArrowUp') {
+                currentFilterFocus--;
+                if (currentFilterFocus < 0) currentFilterFocus = items.length - 1;
+                updateActiveFilterItem(items);
+                e.preventDefault();
+            } else if (e.key === 'Enter' && currentFilterFocus >= 0) {
+                e.preventDefault();
+                items[currentFilterFocus]?.click();
+            }
+        });
+        
+        function updateActiveFilterItem(items) {
+            items.forEach((item, i) => {
+                if (i === currentFilterFocus) {
+                    item.classList.add('active');
+                } else {
+                    item.classList.remove('active');
+                }
+            });
+        }
+        
+        function handleCreateEvent() {
+            if (currentUser) {
+                window.location.href = '/create-event.html';
+            } else {
+                const modalHtml = `
+                    <div class="modal fade" id="needAuthModal" tabindex="-1">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+                                <div class="modal-header">
+                                    <h5 class="modal-title">🔐 Требуется авторизация</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <p>Для создания мероприятия необходимо войти в аккаунт.</p>
+                                    <p class="mb-0 text-muted">Это займёт всего минуту!</p>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                                    <button type="button" class="btn btn-primary" id="goToLoginBtn">Войти</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                document.body.insertAdjacentHTML('beforeend', modalHtml);
+                const modal = new bootstrap.Modal(document.getElementById('needAuthModal'));
+                modal.show();
+                
+                document.getElementById('goToLoginBtn')?.addEventListener('click', () => {
+                    window.location.href = '/login.html';
+                });
+                
+                document.getElementById('needAuthModal')?.addEventListener('hidden.bs.modal', function() {
+                    this.remove();
+                });
+            }
+        }
+        
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>]/g, function(m) {
+                if (m === '&') return '&amp;';
+                if (m === '<') return '&lt;';
+                if (m === '>') return '&gt;';
+                return m;
+            });
+        }
+        
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js';
+        document.body.appendChild(script);
+        
+        document.addEventListener('DOMContentLoaded', async () => {
+            await getCurrentUser();
+            await loadCategories();
+            await loadEvents();
+            
+            initPriceButtons();
+            renderSelectedTags();
+            
+            document.getElementById('randomEventBtn')?.addEventListener('click', randomEvent);
+            document.getElementById('createEventBtn')?.addEventListener('click', handleCreateEvent);
+            document.getElementById('applyFiltersBtn')?.addEventListener('click', applyFilters);
+            document.getElementById('clearFiltersBtn')?.addEventListener('click', clearFilters);
+        });
+    </script>
+</body>
+</html>
